@@ -53,7 +53,7 @@ containers:
   # envelopes. It starts no browser: it opens the stream of the browser
   # container and believes nothing that comes over it without a check.
   - name: supervisor
-    image: ghcr.io/multivac-tech/agent-box-supervisor@sha256:59a189d54d099679596d90511e9db318a08f6ffb62a8a1b43cd56687c293f8bf
+    image: ghcr.io/multivac-tech/agent-box-supervisor@sha256:796347f6157536a1f203557e62a06ad7b0f777034fc31e0cc69be0f800163666
     attestation: true
     read_only: true
     ipc: private
