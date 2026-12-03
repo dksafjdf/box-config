@@ -18,13 +18,6 @@ cvm-version: "0.14.19@sha256:9e6e8b1ffe6a95857621835084930bdeacff2bba015e064568b
 cpus: 2
 memory: 8192
 
-# The configuration goes into the attestation, so that a device can read the
-# whole topology of the box it talks to: which container holds the key, which
-# networks each one has, and that the browser has none that leaves. Add a
-# `provenance` block to each container at release time, when the digests and
-# the commit of the build are known; it needs this field.
-security:
-  include-config-in-attestation: true
 
 # The networks of a box. A container may attach to at most one network that is
 # not closed, so no container both reaches the web and holds a secret.
