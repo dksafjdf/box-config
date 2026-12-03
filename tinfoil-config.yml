@@ -11,10 +11,12 @@
 #
 #   nix shell nixpkgs#go -c go run github.com/tinfoilsh/tinfoil-config/cmd/tinfoil-config@v0.1.23 \
 #       --json deploy/tinfoil-config.yml
-# The digest pins the runtime manifest: the runtime generates and holds the
-# box key, so the release and not Tinfoil's keys must say which one runs.
-# Zeros here, as in the image digests: the release flow fills the real one.
-cvm-version: "0.14.19@sha256:9e6e8b1ffe6a95857621835084930bdeacff2bba015e064568b108de9d5bf81a"
+# No digest here: Tinfoil's image store drops old runtime builds, and a
+# digest-pinned cvm-version then fails to deploy (404 on the raw image).
+# The pin that matters stays with the device: the release list's
+# tinfoil_runtime is the runtime manifest hash, and the handover refuses a
+# box whose attested runtime differs (agent_protocol evidence.rs).
+cvm-version: "0.14.19"
 cpus: 2
 memory: 8192
 
