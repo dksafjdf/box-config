@@ -40,7 +40,7 @@ networks:
       # workstation. A box reaches the hosts named here and no others, so a
       # test backend is reachable only when a release names it. This entry
       # belongs to the test releases alone; a production release drops it.
-      - outcome-mortgage-albany-brings.trycloudflare.com
+      - couples-would-over-kingston.trycloudflare.com
       - vault.kimono.containers.tinfoil.dev
       - pccs.phala.network
       - nras.attestation.nvidia.com
