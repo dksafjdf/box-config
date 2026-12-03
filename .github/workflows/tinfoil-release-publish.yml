@@ -24,5 +24,5 @@ jobs:
       - name: Measure image, attest, and publish the release
         uses: tinfoilsh/measure-image-action@0cd3f814c8bf35428103efa136005cc17310747a # v0.14.3
         with:
-          config-file: ${{ github.workspace }}/tinfoil-config.yml
+          config-file: ${{ github.workspace }}/tinfoil-config.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
