@@ -20,6 +20,16 @@ cvm-version: "0.14.19"
 cpus: 2
 memory: 8192
 
+# The configuration goes into the attestation, so that the document carries
+# config collateral (v3) and a device can read the whole topology of the box
+# it talks to. Without it the document carries only the GitHub code
+# collateral, which yields no config or runtime facts, and the handover's
+# verifier refuses it (agent_protocol evidence.rs checks the measured config
+# against the release's pin and the runtime manifest against
+# tinfoil_runtime).
+security:
+  include-config-in-attestation: true
+
 
 # The networks of a box. A container may attach to at most one network that is
 # not closed, so no container both reaches the web and holds a secret.
@@ -40,7 +50,7 @@ networks:
       # workstation. A box reaches the hosts named here and no others, so a
       # test backend is reachable only when a release names it. This entry
       # belongs to the test releases alone; a production release drops it.
-      - couples-would-over-kingston.trycloudflare.com
+      - jurisdiction-hair-speeds-bigger.trycloudflare.com
       - vault.kimono.containers.tinfoil.dev
       - pccs.phala.network
       - nras.attestation.nvidia.com
