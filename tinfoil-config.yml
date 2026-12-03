@@ -1,0 +1,173 @@
+# The attested configuration of a box on Tinfoil: four containers, and the
+# networks that decide what each of them can reach (docs/browser-isolation.md).
+#
+# Every field here is measured. A change of any of them gives another
+# `tinfoil-config-hash`, thus another measurement, and needs a new release that
+# the app pins (docs/protocol.md, section 17). So this file is the reviewed
+# source of the configuration; the repository that releases it holds a copy.
+#
+# Validate it before a release, and ship the canonical JSON that the validator
+# prints:
+#
+#   nix shell nixpkgs#go -c go run github.com/tinfoilsh/tinfoil-config/cmd/tinfoil-config@v0.1.23 \
+#       --json deploy/tinfoil-config.yml
+# The digest pins the runtime manifest: the runtime generates and holds the
+# box key, so the release and not Tinfoil's keys must say which one runs.
+# Zeros here, as in the image digests: the release flow fills the real one.
+cvm-version: "0.14.19@sha256:9e6e8b1ffe6a95857621835084930bdeacff2bba015e064568b108de9d5bf81a"
+cpus: 2
+memory: 8192
+
+# The configuration goes into the attestation, so that a device can read the
+# whole topology of the box it talks to: which container holds the key, which
+# networks each one has, and that the browser has none that leaves. Add a
+# `provenance` block to each container at release time, when the digests and
+# the commit of the build are known; it needs this field.
+security:
+  include-config-in-attestation: true
+
+# The networks of a box. A container may attach to at most one network that is
+# not closed, so no container both reaches the web and holds a secret.
+networks:
+  # The supervisor and the browser. Closed: nothing on it leaves the box.
+  disp:
+    egress: closed
+  # The browser and the gate. Closed as well: the browser asks the gate, and
+  # the gate alone connects out.
+  wire:
+    egress: closed
+  # The supervisor and what the box must reach to work. Not the web.
+  ctrl:
+    egress: allowlist
+    allow:
+      - staging.cypherpunk.com
+      - vault.kimono.containers.tinfoil.dev
+      - pccs.phala.network
+      - nras.attestation.nvidia.com
+  # The gate alone. The web, as a user browses it.
+  net:
+    egress: open
+
+containers:
+  # The supervisor holds `K_agent`, the history, the keeper and the sealing of
+  # envelopes. It starts no browser: it opens the stream of the browser
+  # container and believes nothing that comes over it without a check.
+  - name: supervisor
+    image: ghcr.io/multivac-tech/agent-box-supervisor@sha256:59a189d54d099679596d90511e9db318a08f6ffb62a8a1b43cd56687c293f8bf
+    attestation: true
+    read_only: true
+    ipc: private
+    pids_limit: 2048
+    memory: 3g
+    # The id and the token of the box, as deployment secrets. The runtime
+    # gives a secret to the containers that name it and to no other, so these
+    # reach the supervisor alone.
+    secrets:
+      - AGENT_ID
+      - AGENT_TOKEN
+    # The backend of this box. Without it the supervisor takes its default,
+    # which is production, and the allowlist of `ctrl` below would refuse it:
+    # the host it reaches and the host it may reach must be the same one.
+    env:
+      - BACKEND_URL
+    keys:
+      - box
+    networks:
+      - disp
+      - ctrl
+    tmpfs:
+      # /data itself belongs to root: the shell of the model runs as uid 1000
+      # in this container, and a directory that it owns is one it can replace.
+      /data: mode=0755,size=16m
+      /tmp: size=64m
+      /run/supervisor: mode=0700,size=1m
+    persistent_volumes:
+      # `K_agent` and the state database. They must outlive a restart of the
+      # container: a box keeps its key, and the history of every thread is in
+      # that database (docs/protocol.md, section 4).
+      - state:/data/supervisor
+      # The files of the agent, which the shell of the model writes.
+      - workspace:/data/workspace
+
+  # The browser: Chromium, its display and its desktop. No secret, no key, no
+  # attestation socket, and no network that leaves the box. A fault in the code
+  # of a page gives an attacker this container and nothing more.
+  - name: browser
+    image: ghcr.io/multivac-tech/agent-box-browser@sha256:d47a1c3c791dd885b236714597d8290726d29c3b839754259623afa9014e4eaf
+    # The browser user itself. The runtime drops every capability of every
+    # container, so a process in it cannot change its user or the owner of a
+    # file: the container is given the identity it must run as, rather than
+    # taking it. Chromium, its display and its desktop are all this user, and
+    # the profile below belongs to it.
+    user: "1001:1001"
+    read_only: true
+    ipc: private
+    pids_limit: 4096
+    # Chromium and two tabs of a shop hold about 1.5 GB (docs/browser.md,
+    # section 7). The bound keeps a browser that grows from taking the memory
+    # of the supervisor with it. Every tmpfs below is charged to this bound
+    # too, so they add up to less than it.
+    memory: 4g
+    shm_size: 1g
+    restart: always
+    networks:
+      - disp
+      - wire
+    tmpfs:
+      # The profile of the browser, with the cookies of the sites where the
+      # user signed in. In memory for now: it goes when the container stops,
+      # and the user signs in again. An encrypted volume of its own is the next
+      # step (docs/browser-isolation.md, section 8).
+      /data/browser: uid=1001,gid=1001,mode=0700,size=1g
+      # The display server writes its socket and its key here.
+      /tmp: size=256m
+
+  # The gate: one binary on the only network that leaves the box.
+  - name: gate
+    image: ghcr.io/multivac-tech/agent-box-gate@sha256:0e8589900b2b676fb5e2dba7c7c5739a8284259365549f2cfc5edae87cd7f0dd
+    user: "1002:1002"
+    read_only: true
+    ipc: private
+    pids_limit: 256
+    memory: 128m
+    restart: always
+    networks:
+      - wire
+      - net
+    tmpfs:
+      /tmp: size=16m
+
+# The volumes of a box. The runtime encrypts each one with a key that no
+# container holds, and `state` is what makes a box keep its key and its history
+# across a restart.
+volumes:
+  - name: state
+    size: 2GiB
+    key-secret: BOX_VOLUME_KEY
+  - name: workspace
+    owner: "1000:1000"
+    size: 4GiB
+    key-secret: BOX_VOLUME_KEY
+
+# The key of the box, to the supervisor alone. The validator refuses a second
+# container that names it.
+attested-keys:
+  - id: box
+    key: x25519
+    # The supervisor alone (root in its container) reads the key. The tool
+    # shell is uid 1000: with the key its own, it could open a handover.
+    uid: 0
+    gid: 0
+
+# No container of a box serves a request from outside it: the supervisor
+# connects out to the backend and holds that link (docs/protocol.md, section
+# 9). The runtime asks for a container and a port here all the same, and it
+# names the supervisor explicitly, because the field otherwise takes the first
+# container of this file — which a reorder would make the browser.
+shim:
+  upstream-container: supervisor
+  upstream-port: 8080
+
+# No port of a container is open to the outside.
+cvm-network:
+  inbound-ports: []
